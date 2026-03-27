@@ -1,209 +1,147 @@
----
-base_model: Qwen/Qwen3-4B
-library_name: peft
-pipeline_tag: text-generation
-tags:
-- base_model:adapter:Qwen/Qwen3-4B
-- lora
-- sft
-- transformers
-- trl
----
+# Echo Scheduling Agent v4.7-AWS — LiveKit Voice Agent
 
-# Model Card for Model ID
+A voice-enabled calendar booking assistant powered by a fine-tuned **Qwen3-4B** LoRA model, deployed on **LiveKit** with real-time Speech-to-Text and Text-to-Speech.
 
-<!-- Provide a quick summary of what the model is/does. -->
+Echo manages Dr. Maya Chen's therapy practice calendar — checking availability, booking, rescheduling, and cancelling appointments via natural conversation.
 
+## Architecture
 
+```
+User (voice/text)
+    │
+    ▼
+LiveKit Cloud Room
+    │
+    ├── STT: Deepgram Nova-3 (speech → text)
+    │
+    ├── LLM: Fine-tuned Qwen3-4B (text → text, via model_server.py)
+    │         ├── LoRA adapters (adapter_model.safetensors)
+    │         ├── 4-bit NF4 quantization
+    │         └── OpenAI-compatible API with SSE streaming
+    │
+    └── TTS: Cartesia Sonic-3 (text → speech)
+```
+
+## Files
+
+| File | Description |
+|------|-------------|
+| `model_server.py` | FastAPI server exposing the fine-tuned model as an OpenAI-compatible `/v1/chat/completions` endpoint (supports streaming) |
+| `livekit_agent.py` | LiveKit agent with voice pipeline (STT + LLM + TTS) and scheduling tool functions |
+| `interactive_agent_v47.py` | Standalone text-based chat agent for testing the model without LiveKit |
+| `adapter_model.safetensors` | LoRA adapter weights (fine-tuned on scheduling data) |
+| `adapter_config.json` | LoRA adapter configuration |
+| `tokenizer.json` / `tokenizer_config.json` | Tokenizer files |
+| `chat_template.jinja` | Chat template for Qwen3-4B |
+| `.env.example` | Environment variable template |
+| `requirements.txt` | Python dependencies |
+
+## Prerequisites
+
+- Python 3.10+
+- NVIDIA GPU with CUDA support (tested on RTX 4050, 6GB VRAM)
+- [LiveKit Cloud](https://cloud.livekit.io/) account (free tier works)
+- [LiveKit CLI](https://docs.livekit.io/home/cli/cli-setup/) (`winget install LiveKit.LiveKitCLI` on Windows)
+
+## Setup
+
+### 1. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 2. Configure environment
+
+Copy the example and fill in your LiveKit credentials:
+
+```bash
+cp .env.example .env.local
+```
+
+Edit `.env.local`:
+
+```env
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your-api-key
+LIVEKIT_API_SECRET=your-api-secret
+LLM_BASE_URL=http://localhost:8000/v1
+LLM_MODEL=qwen3-4b-scheduling
+```
+
+### 3. Start the model server
+
+In a terminal:
+
+```bash
+python model_server.py
+```
+
+Wait for `[model_server] Model ready.` and `Uvicorn running on http://0.0.0.0:8000`.
+
+### 4. Start the LiveKit agent
+
+In a **separate** terminal:
+
+```bash
+python livekit_agent.py dev
+```
+
+Wait for `registered worker {"agent_name": "echo-scheduling", ...}`.
+
+### 5. Connect via LiveKit Playground
+
+1. Open [LiveKit Agents Playground](https://agents-playground.livekit.io/)
+2. Click **Settings** (top-right)
+3. Enter your **LiveKit URL**, **API Key**, and **API Secret**
+4. Set **Agent name** to `echo-scheduling`
+5. Click **Connect**
+
+### 6. Manual agent dispatch (if auto-dispatch doesn't work)
+
+If the playground shows "Waiting for agent" and the agent doesn't connect automatically, use the LiveKit CLI to manually dispatch:
+
+```bash
+lk dispatch create \
+  --url wss://your-project.livekit.cloud \
+  --api-key YOUR_API_KEY \
+  --api-secret YOUR_API_SECRET \
+  --room ROOM_NAME \
+  --agent-name echo-scheduling
+```
+
+Replace `ROOM_NAME` with the room shown in the playground sidebar (e.g. `playground-UrKd-XQHK`).
+
+### 7. Interact with the agent
+
+**Recommended: use text chat** (type in the chat box in the playground). The model takes ~15-30 seconds per response on a local GPU, so voice interaction may be interrupted by new audio before the model finishes generating.
+
+Example messages to try:
+- `What times are free today?`
+- `Book an appointment for John at 3 PM today for Individual Therapy`
+- `Cancel Sarah Kim's 9 AM appointment on Tuesday`
+- `Reschedule Tom Wilson from 4 PM to 5 PM on Tuesday`
+
+## Standalone testing (no LiveKit)
+
+To test the model directly without LiveKit:
+
+```bash
+python interactive_agent_v47.py
+```
+
+This runs a text-based chat loop in the terminal.
 
 ## Model Details
 
-### Model Description
-
-<!-- Provide a longer summary of what this model is. -->
-
-
-
-- **Developed by:** [More Information Needed]
-- **Funded by [optional]:** [More Information Needed]
-- **Shared by [optional]:** [More Information Needed]
-- **Model type:** [More Information Needed]
-- **Language(s) (NLP):** [More Information Needed]
-- **License:** [More Information Needed]
-- **Finetuned from model [optional]:** [More Information Needed]
-
-### Model Sources [optional]
-
-<!-- Provide the basic links for the model. -->
-
-- **Repository:** [More Information Needed]
-- **Paper [optional]:** [More Information Needed]
-- **Demo [optional]:** [More Information Needed]
-
-## Uses
-
-<!-- Address questions around how the model is intended to be used, including the foreseeable users of the model and those affected by the model. -->
-
-### Direct Use
-
-<!-- This section is for the model use without fine-tuning or plugging into a larger ecosystem/app. -->
-
-[More Information Needed]
-
-### Downstream Use [optional]
-
-<!-- This section is for the model use when fine-tuned for a task, or when plugged into a larger ecosystem/app -->
-
-[More Information Needed]
-
-### Out-of-Scope Use
-
-<!-- This section addresses misuse, malicious use, and uses that the model will not work well for. -->
-
-[More Information Needed]
-
-## Bias, Risks, and Limitations
-
-<!-- This section is meant to convey both technical and sociotechnical limitations. -->
-
-[More Information Needed]
-
-### Recommendations
-
-<!-- This section is meant to convey recommendations with respect to the bias, risk, and technical limitations. -->
-
-Users (both direct and downstream) should be made aware of the risks, biases and limitations of the model. More information needed for further recommendations.
-
-## How to Get Started with the Model
-
-Use the code below to get started with the model.
-
-[More Information Needed]
-
-## Training Details
-
-### Training Data
-
-<!-- This should link to a Dataset Card, perhaps with a short stub of information on what the training data is all about as well as documentation related to data pre-processing or additional filtering. -->
-
-[More Information Needed]
-
-### Training Procedure
-
-<!-- This relates heavily to the Technical Specifications. Content here should link to that section when it is relevant to the training procedure. -->
-
-#### Preprocessing [optional]
-
-[More Information Needed]
-
-
-#### Training Hyperparameters
-
-- **Training regime:** [More Information Needed] <!--fp32, fp16 mixed precision, bf16 mixed precision, bf16 non-mixed precision, fp16 non-mixed precision, fp8 mixed precision -->
-
-#### Speeds, Sizes, Times [optional]
-
-<!-- This section provides information about throughput, start/end time, checkpoint size if relevant, etc. -->
-
-[More Information Needed]
-
-## Evaluation
-
-<!-- This section describes the evaluation protocols and provides the results. -->
-
-### Testing Data, Factors & Metrics
-
-#### Testing Data
-
-<!-- This should link to a Dataset Card if possible. -->
-
-[More Information Needed]
-
-#### Factors
-
-<!-- These are the things the evaluation is disaggregating by, e.g., subpopulations or domains. -->
-
-[More Information Needed]
-
-#### Metrics
-
-<!-- These are the evaluation metrics being used, ideally with a description of why. -->
-
-[More Information Needed]
-
-### Results
-
-[More Information Needed]
-
-#### Summary
-
-
-
-## Model Examination [optional]
-
-<!-- Relevant interpretability work for the model goes here -->
-
-[More Information Needed]
-
-## Environmental Impact
-
-<!-- Total emissions (in grams of CO2eq) and additional considerations, such as electricity usage, go here. Edit the suggested text below accordingly -->
-
-Carbon emissions can be estimated using the [Machine Learning Impact calculator](https://mlco2.github.io/impact#compute) presented in [Lacoste et al. (2019)](https://arxiv.org/abs/1910.09700).
-
-- **Hardware Type:** [More Information Needed]
-- **Hours used:** [More Information Needed]
-- **Cloud Provider:** [More Information Needed]
-- **Compute Region:** [More Information Needed]
-- **Carbon Emitted:** [More Information Needed]
-
-## Technical Specifications [optional]
-
-### Model Architecture and Objective
-
-[More Information Needed]
-
-### Compute Infrastructure
-
-[More Information Needed]
-
-#### Hardware
-
-[More Information Needed]
-
-#### Software
-
-[More Information Needed]
-
-## Citation [optional]
-
-<!-- If there is a paper or blog post introducing the model, the APA and Bibtex information for that should go in this section. -->
-
-**BibTeX:**
-
-[More Information Needed]
-
-**APA:**
-
-[More Information Needed]
-
-## Glossary [optional]
-
-<!-- If relevant, include terms and calculations in this section that can help readers understand the model or model card. -->
-
-[More Information Needed]
-
-## More Information [optional]
-
-[More Information Needed]
-
-## Model Card Authors [optional]
-
-[More Information Needed]
-
-## Model Card Contact
-
-[More Information Needed]
-### Framework versions
-
-- PEFT 0.18.1
+- **Base model:** Qwen/Qwen3-4B
+- **Fine-tuning:** PEFT LoRA (rank 64, alpha 128)
+- **Training:** SFT on scheduling conversation data
+- **Quantization:** 4-bit NF4 via bitsandbytes
+- **Framework:** PEFT 0.18.1, Transformers, TRL
+
+## Performance Notes
+
+- On RTX 4050 (6GB VRAM): ~15-30 seconds per response with `transformers.generate()`
+- For production use, serve the model with vLLM on a cloud GPU for sub-second latency
+- The model server supports SSE streaming, so TTS begins speaking as tokens arrive
