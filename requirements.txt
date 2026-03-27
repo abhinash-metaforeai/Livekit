@@ -1,0 +1,20 @@
+# ============================================================
+# Model Server (model_server.py) -- needs GPU
+# ============================================================
+torch>=2.1.0
+transformers>=4.45.0
+peft>=0.18.0
+bitsandbytes>=0.41.0
+accelerate>=0.25.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+
+# ============================================================
+# LiveKit Voice Agent (livekit_agent.py)
+# ============================================================
+livekit-agents[openai]>=1.4.0
+livekit-plugins-silero>=1.4.0
+livekit-plugins-turn-detector>=1.4.0
+python-dotenv>=1.0.0
+
+# lk dispatch create --url wss://echo-scheduling-hyvrddlr.livekit.cloud --api-key APIhwdVMog6oiW4 --api-secret sA6preUoVVd04SSuRaduI1HnJ6YbtRG7hAP7c8Ruo4U --room ROOM_NAME_HERE --agent-name echo-scheduling
